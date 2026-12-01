@@ -1,9 +1,11 @@
-# Copyright (C) 2022 Xilinx, Inc
-# Copyright (C) 2023-2025 Advanced Micro Devices, Inc.
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
 #
 # SPDX-License-Identifier: BSD-3-Clause
 
 overlay_name := cv_dfx_3_pr
+
+# AUP-ZU3 comes with 4GB or 8GB of DDR4, the PS configuration depends on it
+AUP_ZU3_DDR4_CONFIG ?= 4
 
 all: submodule vision_ip pynq_hls project dict version
 	@echo
@@ -13,21 +15,22 @@ all: submodule vision_ip pynq_hls project dict version
 submodule:
 	cd ../../ && git submodule init && git submodule update
 
+# ZU3EG has no URAM
 vision_ip:
-	make -C ip/vitis_vision/ -j4
+	make -C ip/vitis_vision/ DEVICE=zynq-us-no-uram -j4
 
 pynq_hls:
-	make -C ../ip/boards/Pynq-Z2/base/ hls_ip
+	make -C ../ip/boards/ZCU104/base/ hls_ip
 
 project:
-	vivado -mode batch -source $(overlay_name).tcl -notrace
+	vivado -mode batch -source $(overlay_name).tcl -notrace -tclargs $(AUP_ZU3_DDR4_CONFIG)
 	cp default_paths.json overlay/$(overlay_name)_paths.json
 
 clean:
 	rm -rf *.jou *.log NA *.str .Xil/
 
 distclean: clean
-	rm -rf $(overlay_name) *.zip hd_visual
+	rm -rf $(overlay_name) *.zip
 
 version:
 	@echo "board = $$(basename "$(PWD)")" > overlay/version.txt
@@ -40,7 +43,7 @@ version:
 zip:
 	$(eval ver := $(shell grep "version" ../../pynq_composable/__init__.py | cut -d" " -f3 | tr -d \'\" | tr . _))
 	cp LICENSE overlay/LICENSE.txt
-	zip -r -j composable-video-pipeline-Pynq-Z2-v$(ver).zip overlay/
+	zip -r -j composable-video-pipeline-AUP-ZU3-v$(ver).zip overlay/
 
 dict:
 	cd overlay/ && python3 ../../../pynq_composable/parser.py --hwh $(overlay_name).hwh

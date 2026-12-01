@@ -42,40 +42,6 @@ def copy_notebooks(board_folder, module_name):
                 shutil.copy(src, dst)
 
 
-def update_notebooks_display_port(module_name):
-    """Update notebooks for KV260
-
-    Search for HDMI and replace it with Display Port.
-    Make sure sink is set to VSink.DP
-
-    """
-    if board != "KV260":
-        return
-    for (dirpath, dirnames, filenames) in os.walk(module_name):
-        for filename in filenames:
-            if filename.endswith(".ipynb"):
-                with open(os.sep.join([dirpath, filename]), 'r') as file:
-                    filedata = file.read()
-
-                filedata = filedata.replace("HDMI", "DisplayPort")
-                filedata = filedata.replace(
-                    "VideoStream(ol, source=VSource.MIPI)",
-                    "VideoStream(ol, source=VSource.MIPI, sink=VSink.DP)")
-                filedata = filedata.replace(
-                    "VideoStream(ol, source=VSource.OpenCV)",
-                    "VideoStream(ol, source=VSource.OpenCV, sink=VSink.DP)")
-                filedata = filedata.replace(
-                    "VideoStream(ol)",
-                    "VideoStream(ol, source=VSource.OpenCV, sink=VSink.DP)")
-                filedata = filedata.replace("cpipe.hdmi_source_in",
-                                            "cpipe.ps_video_in")
-                filedata = filedata.replace("cpipe.hdmi_source_out",
-                                            "cpipe.ps_video_out")
-
-                with open(os.sep.join([dirpath, filename]), 'w') as file:
-                    file.write(filedata)
-
-
 with open(module_name + '/overlay.link') as file:
     overlay = json.load(file)
 
@@ -112,7 +78,6 @@ if board:
 
 
 extend_package(module_name, data_files)
-update_notebooks_display_port(module_name + '/notebooks/')
 pkg_version = find_version("{}/__init__.py".format(module_name))
 
 
@@ -138,7 +103,7 @@ setup(
     package_data={
         "": data_files,
     },
-    python_requires=">=3.8.0",
+    python_requires=">=3.10.0",
     install_requires=[
         "pynq>=3.0.1",
         "graphviz>=0.20",

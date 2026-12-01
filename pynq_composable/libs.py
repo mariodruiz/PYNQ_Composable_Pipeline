@@ -9,7 +9,6 @@ import json
 import os
 from pynq import DefaultIP
 from pynq.lib.video.dma import AxiVDMA
-from pynq.ps import CPU_ARCH, ZU_ARCH
 import struct
 
 __author__ = "Mario Ruiz"
@@ -27,12 +26,9 @@ def _float2int(value: float) -> int:
     return int.from_bytes(struct.pack('f', np.single(value)), 'little')
 
 
-if CPU_ARCH == ZU_ARCH:
-    _cols = 1920
-    _rows = 1080
-else:
-    _cols = 1280
-    _rows = 720
+# Default resolution, used when no VideoStream has set one
+_cols = 1920
+_rows = 1080
 
 
 class VitisVisionIP(DefaultIP):

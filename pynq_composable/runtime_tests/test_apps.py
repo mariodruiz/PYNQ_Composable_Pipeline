@@ -21,7 +21,7 @@ apps = [
 @pytest.mark.parametrize('obj', apps)
 def test_apps(obj):
     file = '../mountains.mp4' if pytest.videofile else 0
-    sink = VSink.DP if pytest.board == 'KV260' else VSink.HDMI
+    sink = VSink.DP
     app = eval(obj)
     app._cpipe._graph_debug = True
     app.start()

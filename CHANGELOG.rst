@@ -4,6 +4,18 @@ PYNQ Composable Overlays ChangeLog
 Added
 .....
 
+1.2.0 (unreleased)
+~~~~~~~~~~~~~~~~~~
+
+* Align with PYNQ v4.0, Python 3.10 or later is required
+* Support for the AUP-ZU3, work in progress
+* Remove support for PYNQ-Z1 and PYNQ-Z2 (Zynq-7000) and PYNQ-ZU
+* Remove HDMI video paths, ``VSource.HDMI`` and ``VSink.HDMI``
+* ``VideoStream`` and ``PipelineApp`` default to ``VSource.OpenCV`` and
+  ``VSink.DP``
+* Notebooks use DisplayPort, the former KV260 notebooks are the default ones
+* Fixes in IP register packing, pipeline handling and the parser cache
+
 1.1.0
 ~~~~~
 

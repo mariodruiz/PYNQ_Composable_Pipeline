@@ -12,10 +12,8 @@ Getting Started
 Supported Boards
 ================
 
-* `Pynq-Z1 <https://digilent.com/reference/programmable-logic/pynq-z1/start>`_
-* `Pynq-Z2 <https://www.tul.com.tw/ProductsPYNQ-Z2.html>`_
-* `Pynq-ZU <https://www.tul.com.tw/ProductsPYNQ-ZU.html>`_
 * `KV260 <https://www.xilinx.com/products/som/kria/kv260-vision-starter-kit.html>`_
+* `AUP-ZU3 <https://github.com/Xilinx/AUP-ZU3>`_ (work in progress)
 
 
 .. _composable-video-pipeline:
@@ -23,7 +21,7 @@ Supported Boards
 Get the Composable Video Pipeline
 =================================
 
-If you have one of the supported boards with ``pynq 2.7`` up and running,
+If you have one of the supported boards with PYNQ v4.0 (or later) up and running,
 install the composable video pipeline by executing the following code in a
 Jupyter lab terminal
 

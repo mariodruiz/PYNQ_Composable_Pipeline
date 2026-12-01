@@ -11,10 +11,8 @@ HLS_PROJECTS = $(addsuffix  .vhlsprj, $(SRC_DIRS))
 
 all: submodule $(HLS_PROJECTS)
 
-DEVICE := zynq
-FREQ := 156.25
-FPGAPART := xc7z020clg400-1
-DEVICE_MACRO := _ZYNQ_
+DEVICE := zynq-us
+FREQ := 300
 VITIS_LIB_INCLUDE = $(shell readlink -f ../../../../Vitis_Libraries/vision/L1/include/)
 
 
@@ -23,12 +21,12 @@ submodule:
 
 ifeq ($(DEVICE),zynq-us)
 FPGAPART = xczu5eg-sfvc784-1-e
-FREQ = 300
 DEVICE_MACRO = _ZYNQ_US_
 else ifeq ($(DEVICE),zynq-us-no-uram)
 FPGAPART = xczu3eg-sfvc784-2-e
-FREQ = 300
 DEVICE_MACRO = _ZYNQ_US_NO_URAM_
+else
+$(error Unsupported DEVICE '$(DEVICE)', use zynq-us or zynq-us-no-uram)
 endif
 
 %.vhlsprj:

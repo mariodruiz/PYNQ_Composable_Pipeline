@@ -6,12 +6,8 @@ from pynq_composable import VideoStream, VSource, VSink
 import pytest
 import time
 
-if pytest.board == 'KV260':
-    vin = 'cpipe.ps_video_in'
-    vout = 'cpipe.ps_video_out'
-else:
-    vin = 'cpipe.hdmi_sink_in'
-    vout = 'cpipe.hdmi_sink_out'
+vin = 'cpipe.ps_video_in'
+vout = 'cpipe.ps_video_out'
 
 app_construct = [
     f"[{vin}, cpipe.rgb2gray_accel, {vout}]",
@@ -31,10 +27,7 @@ def test_app(app, create_composable):
 
     """
     ol, cpipe = create_composable
-    if pytest.board == 'KV260':
-        sink = VSink.DP
-    else:
-        sink = VSink.HDMI
+    sink = VSink.DP
 
     cpipe._graph_debug = True
     cpipe.compose(eval(app))

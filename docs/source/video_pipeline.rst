@@ -13,7 +13,7 @@ To demonstrate the benefits of the composable overlay, we are providing a
 composable video pipeline that you can use out-of-the-box. An overview of the
 composable video pipeline is shown in the image below.
 
-.. image:: images/cv-4pr-pynq-z2.png
+.. image:: images/cv-4pr.png
    :align: center
 
 This version implements several standard vision functions. The most common
@@ -75,15 +75,13 @@ repository recursively (to pull submodules).
 
   git clone https://github.com/Xilinx/PYNQ_Composable_Pipeline --recursive
 
-You also need Vitis and Vivado ``2022.1`` installed.
+You also need Vitis and Vivado ``2024.1`` installed.
 
 Then to rebuild the video pipeline you can run ``make`` in the
-`boards/Pynq-Z2 <https://github.com/Xilinx/PYNQ_Composable_Pipeline/tree/main/boards/Pynq-Z2>`_
-folder.
-You can also rebuild the composable overlay for the
-`Pynq-ZU <https://github.com/Xilinx/PYNQ_Composable_Pipeline/tree/main/boards/Pynq-ZU>`_ 
-and 
-`Kria KV260 <https://github.com/Xilinx/PYNQ_Composable_Pipeline/tree/main/boards/KV260>`_
+`boards/KV260 <https://github.com/Xilinx/PYNQ_Composable_Pipeline/tree/main/boards/KV260>`_
+folder. Support for the
+`AUP-ZU3 <https://github.com/Xilinx/PYNQ_Composable_Pipeline/tree/main/boards/AUP-ZU3>`_
+is work in progress.
 
 
 The build process is scripted using a Makefile, when you run ``make`` the build

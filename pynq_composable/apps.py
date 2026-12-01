@@ -17,19 +17,6 @@ __copyright__ = "Copyright 2022, Xilinx"
 __email__ = "pynq_support@xilinx.com"
 
 
-# Video interfaces that each board does not have
-_unsupported_sources = {
-    'Pynq-Z1': [VSource.MIPI],
-    'Pynq-Z2': [VSource.MIPI],
-    'KV260': [VSource.HDMI],
-}
-_unsupported_sinks = {
-    'Pynq-Z1': [VSink.DP],
-    'Pynq-Z2': [VSink.DP],
-    'KV260': [VSink.HDMI],
-}
-
-
 class PipelineApp:
     """ Base class to expose common pipeline methods
 
@@ -43,8 +30,8 @@ class PipelineApp:
 
     _dfx_ip = None
 
-    def __init__(self, bitfile_name: str, source: VSource = VSource.HDMI,
-                 sink: VSink = VSink.HDMI, file: int = 0,
+    def __init__(self, bitfile_name: str, source: VSource = VSource.OpenCV,
+                 sink: VSink = VSink.DP, file: int = 0,
                  videomode: VideoMode = None):
         """Return a PipelineApp object
 
@@ -53,9 +40,10 @@ class PipelineApp:
         bitfile_name : str
             Bitstream filename
         source : VSource (optional)
-            Input video source. Default VSource.HDMI
+            Input video source, VSource.OpenCV or VSource.MIPI.
+            Default VSource.OpenCV
         sink : VSink (optional)
-            Output video sink. Default VSink.HDMI
+            Output video sink. Default VSink.DP
         file: int, str (optional)
             OpenCV input stream. Default 0
             If this argument is \'int\' the source is a webcam
@@ -68,24 +56,9 @@ class PipelineApp:
 
         self._ol = Overlay(bitfile_name)
         self._cpipe = self._ol.composable
-        device = self._ol.device.name
-
-        if source in _unsupported_sources.get(device, []):
-            raise ValueError("Device {} does not support {} as input source"
-                             .format(device, source.name))
-        if sink in _unsupported_sinks.get(device, []):
-            raise ValueError("Device {} does not support {} as output sink"
-                             .format(device, sink.name))
-
         self._video = VideoStream(self._ol, source, sink, file, videomode)
 
-        if source == VSource.HDMI:
-            self._vii = self._cpipe.hdmi_source_in
-            self._vio = self._cpipe.hdmi_source_out
-        elif source == VSource.OpenCV and device != "KV260":
-            self._vii = self._cpipe.hdmi_sink_in
-            self._vio = self._cpipe.hdmi_sink_out
-        elif source == VSource.OpenCV:
+        if source == VSource.OpenCV:
             self._vii = self._cpipe.ps_video_in
             self._vio = self._cpipe.ps_video_out
         elif source == VSource.MIPI:
@@ -119,7 +92,7 @@ class PipelineApp:
     def start(self):
         """ Starts the pipeline
 
-        Start the HDMI, compose the pipeline and return the graph
+        Start the video, compose the pipeline and return the graph
         """
 
         if self._dfx_ip:
@@ -499,15 +472,15 @@ class Filter2DApp(PipelineApp):
     exposes kernel configuration through the buttons on the board
     """
 
-    def __init__(self, bitfile_name: str, source: VSource = VSource.HDMI):
+    def __init__(self, bitfile_name: str, source: VSource = VSource.OpenCV):
         """Return a Filter2DApp object
 
         Parameters
         ----------
         bitfile_name : str
             Bitstream filename
-        source : str (optional)
-            Input video source. Valid values ['HDMI', 'MIPI']
+        source : VSource (optional)
+            Input video source. Valid values [VSource.OpenCV, VSource.MIPI]
         """
 
         super().__init__(bitfile_name=bitfile_name, source=source)
@@ -548,15 +521,15 @@ class LutApp(PipelineApp):
     exposes kernel configuration through the switches on the board
     """
 
-    def __init__(self, bitfile_name: str, source: VSource = VSource.HDMI):
+    def __init__(self, bitfile_name: str, source: VSource = VSource.OpenCV):
         """Return a LutApp object
 
         Parameters
         ----------
         bitfile_name : str
             Bitstream filename
-        source : str (optional)
-            Input video source. Valid values ['HDMI', 'MIPI']
+        source : VSource (optional)
+            Input video source. Valid values [VSource.OpenCV, VSource.MIPI]
         """
 
         super().__init__(bitfile_name=bitfile_name, source=source)

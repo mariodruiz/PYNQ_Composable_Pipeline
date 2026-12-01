@@ -32,7 +32,7 @@ are a handy way to compose your pipeline. For instance
 
 .. code-block:: python
 
-    video.compose([video.hdmi_source_in, f1, f2, ..., video.hdmi_source_out])
+    video.compose([video.ps_video_in, f1, f2, ..., video.ps_video_out])
 
 An example json file to define default paths can be found below.
 
@@ -40,24 +40,24 @@ An example json file to define default paths can be found below.
 
     {
         "video": {
-            "hdmi_source": {
+            "ps_video": {
                 "si": {
                             "port": 0,
-                            "Description": "HDMI IN frontend PL path"
+                            "Description": "PS Video input path"
                     },
                 "mi": {
                             "port": 0,
-                            "Description": "HDMI IN frontend PS path"
+                            "Description": "PS Video output path"
                 }
             },
-            "hdmi_sink": {
+            "mipi": {
                 "si": {
                             "port": 1,
-                            "Description": "HDMI OUT frontend PS path"
+                            "Description": "MIPI frontend PL path"
                     },
                 "mi": {
                             "port": 1,
-                            "Description": "HDMI OUT frontend PL path"
+                            "Description": "MIPI frontend PS path"
                 }
             },
         }

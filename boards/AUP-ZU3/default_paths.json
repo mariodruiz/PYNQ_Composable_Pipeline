@@ -1,23 +1,23 @@
 {
     "composable": {
-        "hdmi_source": {
+        "ps_video": {
             "si": {
                         "port": 0,
-                        "Description": "HDMI IN frontend PL path"
+                        "Description": "PS Video input path"
                 },
             "mi": {
                         "port": 0,
-                        "Description": "HDMI IN frontend PS path"
+                        "Description": "PS Video output path"
             }
         },
-        "hdmi_sink": {
+        "mipi": {
             "si": {
                         "port": 1,
-                        "Description": "HDMI OUT frontend PS path"
+                        "Description": "MIPI frontend PL path"
                 },
             "mi": {
                         "port": 1,
-                        "Description": "HDMI OUT frontend PL path"
+                        "Description": "MIPI frontend PS path"
             }
         }
     }

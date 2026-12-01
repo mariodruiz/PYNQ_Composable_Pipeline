@@ -212,12 +212,7 @@ def test_app(app, create_composable):
     dfx_regions = get_dfx_regions_to_download(app[0], cpipe)
     cpipe.load(dfx_regions)
     pipeline = app[1]
-    if pytest.board == 'KV260':
-        sink = VSink.DP
-    else:
-        sink = VSink.HDMI
-        pipeline[0] = 'hdmi_sink_in'
-        pipeline[-1] = 'hdmi_sink_out'
+    sink = VSink.DP
 
     app_obj = string_to_ip_object(pipeline, cpipe, app[0])
     cpipe._graph_debug = True

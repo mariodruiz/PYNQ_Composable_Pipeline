@@ -15,18 +15,14 @@ The combination of these two technologies plus a pythonic API, built on top of [
 <img src="./docs/source/images/layers.png" width="220"/>
 </p>
 
-The composable overlay architecture of a composable video overlay for the PYNQ-Z2 is shown in the image below
+The architecture of the composable video overlay is shown in the image below
 
 ![](./pynq_composable/notebooks/img/cv-4pr.png)
 
 ## Supported Boards
 
-* [PYNQ-Z1](boards/Pynq-Z1/README.md)
-* [PYNQ-Z2](boards/Pynq-Z2/README.md)
-* [PYNQ-ZU](boards/Pynq-ZU/README.md)
 * [Kria KV260](boards/KV260/README.md)
-
-> Note: PYNQ-Z1 is supported with the same composable overlay as PYNQ-Z2
+* [AUP-ZU3](boards/AUP-ZU3/README.md) (work in progress)
 
 To rebuild the composable pipeline you need Vitis and Vivado 2024.1. Navigate to one of the supported boards folder and run `make`, only steps for Linux are provided.
 
@@ -62,13 +58,11 @@ Copyright (C) 2021-2025 Xilinx, Inc
 
 [SPDX-License-Identifier: BSD-3-Clause](LICENSE.md)
 
-[Third-party license](THIRD_PARTY_LIC)
-
 ### Binary Files License
 
 Pre-compiled binary files are not provided under an OSI-approved open source license, because Xilinx is incapable of providing 100% corresponding sources.
 
-Binary files are provided under the following [license](boards/Pynq-Z2/LICENSE)
+Binary files are provided under the following [license](boards/KV260/LICENSE)
 
 ------------------------------------------------------
 <p align="center">Copyright&copy; 2021-2025 Xilinx</p>

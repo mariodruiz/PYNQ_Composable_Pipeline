@@ -9,8 +9,7 @@ import json
 import os
 from pynq import Overlay
 from pynq.lib.video import DrmDriver, VideoMode, PIXEL_RGB
-from pynq.lib.video.clocks import DP159, SI_5324C
-from pynq.ps import CPU_ARCH, ZU_ARCH, ZYNQ_ARCH
+from pynq.ps import CPU_ARCH, ZU_ARCH
 from time import sleep
 import threading
 from typing import Union
@@ -28,7 +27,6 @@ class VSource(Enum):
     """Supported input video sources"""
 
     OpenCV = auto()
-    HDMI = auto()
     MIPI = auto()
     File = auto()
 
@@ -36,7 +34,6 @@ class VSource(Enum):
 class VSink(Enum):
     """Supported output video sinks"""
 
-    HDMI = auto()
     DP = auto()
     File = auto()
 
@@ -75,119 +72,23 @@ class _DisplayPort(DrmDriver):
             frame.pointer = None
 
 
-class PLPLVideo:
-    """PLPLVideo class
-
-    Handles video streams that start in the PL and end in the PL
-    """
-
-    def __init__(self, ol: Overlay, source: VSource = VSource.HDMI) -> None:
-        """Return a PLVideo object to handle the video path
-
-        Parameters
-        ----------
-        ol : pynq.Overlay
-            Overlay object
-        source : str (optional)
-            Input video source. Valid values [VSource.HDMI, VSource.MIPI]
-        """
-
-        vsources = [VSource.HDMI, VSource.MIPI]
-        if source not in vsources:
-            raise ValueError("{} is not supported".format(source))
-        elif ol.device.name != 'Pynq-ZU' and source != VSource.HDMI:
-            raise ValueError("Device {} only supports {} as input source "
-                             .format(ol.device.name, VSource.HDMI.name))
-
-        self._hdmi_out = ol.video.hdmi_out
-        self._source = source
-        self._started = None
-
-        if ol.device.name == 'Pynq-ZU':
-            # De-assert HDMI clock reset
-            ol.hdmi_tx_control.channel2[0].write(1)
-            # Wait 200 ms for the clock to come out of reset
-            sleep(0.2)
-
-            ol.video.phy.vid_phy_controller.initialize()
-
-            if self._source == VSource.HDMI:
-                self._source_in = ol.video.hdmi_in
-                self._source_in.frontend.set_phy(
-                    ol.video.phy.vid_phy_controller)
-            else:
-                self._source_in = ol.mipi
-
-            self._hdmi_out.frontend.set_phy(ol.video.phy.vid_phy_controller)
-
-            dp159 = DP159(ol.HDMI_CTL_axi_iic, 0x5C)
-            si = SI_5324C(ol.HDMI_CTL_axi_iic, 0x68)
-            self._hdmi_out.frontend.clocks = [dp159, si]
-            if (ol.hdmi_tx_control.read(0)) == 0:
-                ol.hdmi_tx_control.write(0, 1)
-        else:
-            self._source_in = ol.video.hdmi_in
-
-    def start(self):
-        """Configure and start the Video source
-
-        Configures hdmi_in or mipi and hdmi_out. Then starts the source and
-        sink, and finally tie them together
-        """
-
-        if not self._started:
-            if self._source == VSource.HDMI:
-                self._source_in.configure()
-            else:
-                self._source_in.configure(VideoMode(1280, 720, 24, 60))
-
-            self._hdmi_out.configure(self._source_in.mode)
-
-            self._source_in.start()
-            self._hdmi_out.start()
-
-            self._source_in.tie(self._hdmi_out)
-            self._started = True
-
-    def stop(self):
-        """Closes source and sink"""
-
-        if self._started:
-            self._hdmi_out.close()
-            self._source_in.close()
-            self._started = False
-
-    @property
-    def modein(self):
-        """Return input video source mode"""
-
-        return self._source_in.mode
-
-    @property
-    def modeout(self):
-        """Return output video sink mode"""
-
-        return self._hdmi_out.mode
-
-
 class PLDPVideo:
     """Wrapper for PL Video stream sources that sink on DisplayPort
 
     """
 
-    def __init__(self, ol: Overlay, source: VSource = VSource.HDMI) -> None:
+    def __init__(self, ol: Overlay, source: VSource = VSource.MIPI) -> None:
         """Return a PLDP object to handle the video path
 
         Parameters
         ----------
         ol : pynq.Overlay
             Overlay object
-        source : str (optional)
-            Input video source. Valid values [VSource.HDMI, VSource.MIPI]
+        source : VSource (optional)
+            Input video source. Valid values [VSource.MIPI]
         """
 
-        vsources = [VSource.HDMI, VSource.MIPI]
-        if source not in vsources:
+        if source != VSource.MIPI:
             raise ValueError("{} is not supported".format(source))
 
         if CPU_ARCH != ZU_ARCH:
@@ -199,22 +100,13 @@ class PLDPVideo:
         self._pause = None
         self._dp = _DisplayPort()
         self._running = None
-
-        if self._source == VSource.HDMI:
-            self._source_in = ol.video.hdmi_in
-            self._source_in.frontend.set_phy(ol.video.phy.vid_phy_controller)
-        else:
-            self._source_in = ol.mipi
+        self._source_in = ol.mipi
 
     def start(self):
         """Configure and start the video source"""
         if not self._started:
-            if self._source == VSource.HDMI:
-                self._source_in.configure()
-                videomode = self._source_in.mode
-            else:
-                videomode = VideoMode(1280, 720, 24, 60)
-                self._source_in.configure(videomode)
+            videomode = VideoMode(1280, 720, 24, 60)
+            self._source_in.configure(videomode)
 
             self._dp.configure(videomode, PIXEL_RGB)
             self._source_in.start()
@@ -277,12 +169,12 @@ class PLDPVideo:
         return self._dp.mode
 
 
-class OpenCVPLVideo:
-    """Wrapper for a OpenCV video stream pipeline that sinks on PL"""
+class OpenCVDPVideo:
+    """Wrapper for a webcam/file video pipeline streamed to DisplayPort"""
 
     def __init__(self, ol: Overlay, filename: Union[int, str],
                  mode=VideoMode(1280, 720, 24, 60)):
-        """ Returns a OpenCVPL object
+        """ Returns a OpenCVDP object
 
         Parameters
         ----------
@@ -290,8 +182,7 @@ class OpenCVPLVideo:
             Overlay object
         filename : [int, str]
             video filename
-
-        mode : VideoMode
+        mode : VideoMode (optional)
             video configuration
         """
 
@@ -303,27 +194,16 @@ class OpenCVPLVideo:
             raise RuntimeError("File {} does not exists".format(filename))
 
         self._file = filename
-        self._hdmi_out = ol.video.hdmi_out
         self._videoIn = None
+        self.vdma = ol.video.axi_vdma
         self.mode = mode
+        self._dp = _DisplayPort()
+        if self.vdma:
+            self.vdma.writechannel.mode = self.mode
+            self.vdma.readchannel.mode = self.mode
+
         self._running = None
         self._started = None
-
-        if ol.device.name == 'Pynq-ZU':
-            # De-assert HDMI clock reset
-            ol.hdmi_tx_control.channel2[0].write(1)
-            # Wait 200 ms for the clock to come out of reset
-            sleep(0.2)
-
-            ol.video.phy.vid_phy_controller.initialize()
-
-            self._hdmi_out.frontend.set_phy(ol.video.phy.vid_phy_controller)
-
-            dp159 = DP159(ol.HDMI_CTL_axi_iic, 0x5C)
-            si = SI_5324C(ol.HDMI_CTL_axi_iic, 0x68)
-            self._hdmi_out.frontend.clocks = [dp159, si]
-            if (ol.hdmi_tx_control.read(0)) == 0:
-                ol.hdmi_tx_control.write(0, 1)
 
     def _configure(self):
         """Open the video source, add cv2.CAP_V4L2 for webcams
@@ -359,29 +239,6 @@ class OpenCVPLVideo:
             raise RuntimeError("Source {} and sink {} resolution do not match"
                                .format(f_reso, v_reso))
 
-    def start(self):
-        """Start video stream by configuring it"""
-        if not self._started:
-            self._configure()
-            self._hdmi_out.configure(self.mode)
-            self._hdmi_out.start()
-            self._tie()
-            self._started = True
-        elif not self._running:
-            self._tie()
-
-    def stop(self):
-        """Stop the video stream"""
-
-        if self._videoIn and self._started:
-            self._running = False
-            while self._thread.is_alive():
-                sleep(0.05)
-            self._videoIn.release()
-            self._hdmi_out.stop()
-            self._videoIn = None
-            self._started = False
-
     def pause(self):
         """Pause tie"""
 
@@ -406,69 +263,6 @@ class OpenCVPLVideo:
             else:
                 return frame
         raise RuntimeError("OpenCV can't rewind {}".format(self._file))
-
-    def _tie(self):
-        """Mirror the video stream input to an output channel"""
-
-        if not self._videoIn:
-            raise SystemError("The stream is not started")
-
-        self._outframe = self._hdmi_out.newframe()
-        self._thread = threading.Thread(target=self._tievdma, daemon=True)
-        self._running = True
-        try:
-            self._thread.start()
-        except Exception:
-            import traceback
-            print(traceback.format_exc())
-
-    def _tievdma(self):
-        """Threaded method to implement tie"""
-
-        while self._running:
-            try:
-                self._outframe[:] = self.readframe()
-                self._hdmi_out.writeframe(self._outframe)
-            except RuntimeError:
-                self._running = False
-                raise RuntimeError("Can't start thread")
-
-
-class OpenCVDPVideo(OpenCVPLVideo):
-    """Wrapper for a webcam/file video pipeline streamed to DisplayPort"""
-
-    def __init__(self, ol: Overlay, filename: Union[int, str],
-                 mode=VideoMode(1280, 720, 24, 60)):
-        """ Returns a OpenCVDP object
-
-        Parameters
-        ----------
-        ol : pynq.Overlay
-            Overlay object
-        filename : [int, str]
-            video filename
-        mode : VideoMode (optional)
-            video configuration
-        """
-
-        if not isinstance(filename, str) and not isinstance(filename, int):
-            raise ValueError("filename ({}) is not an string or integer"
-                             .format(filename))
-
-        if isinstance(filename, str) and not os.path.exists(filename):
-            raise RuntimeError("File {} does not exists".format(filename))
-
-        self._file = filename
-        self._videoIn = None
-        self.vdma = ol.video.axi_vdma
-        self.mode = mode
-        self._dp = _DisplayPort()
-        if self.vdma:
-            self.vdma.writechannel.mode = self.mode
-            self.vdma.readchannel.mode = self.mode
-
-        self._running = None
-        self._started = None
 
     def start(self):
         """Configure and start the video stream from/to PS"""
@@ -536,8 +330,8 @@ class VideoStream:
     """
     _fres = "/tmp/resolution.json"
 
-    def __init__(self, ol: Overlay, source: VSource = VSource.HDMI,
-                 sink: VSink = VSink.HDMI, file: int = 0,
+    def __init__(self, ol: Overlay, source: VSource = VSource.OpenCV,
+                 sink: VSink = VSink.DP, file: int = 0,
                  mode: VideoMode = None):
         """Return a VideoStream object to handle the video path
 
@@ -546,10 +340,10 @@ class VideoStream:
         ol : pynq.Overlay
             Overlay object
         source : VSource (optional)
-            Input video source. Valid values [VSource.HDMI, VSource.MIPI,
-                                              VSource.OpenCV, VSource.File]
+            Input video source. Valid values [VSource.OpenCV, VSource.MIPI].
+            Default VSource.OpenCV
         sink : VSink (optional)
-            Output video sink. Valid values [VSink.HDMI, VSink.DP, VSink.File]
+            Output video sink. Valid values [VSink.DP]. Default VSink.DP
         file : int (optional)
             File path or camera index for OpenCV sources. Default is 0.
         mode : VideoMode (optional)
@@ -557,20 +351,14 @@ class VideoStream:
         """
 
         if not mode:
-            if CPU_ARCH == ZYNQ_ARCH or source == VSource.MIPI \
+            if source == VSource.MIPI \
                     or (source == VSource.OpenCV and isinstance(file, int)):
                 mode = VideoMode(1280, 720, 24, 60)
             else:
                 mode = VideoMode(1920, 1080, 24, 60)
 
-        if (source == VSource.HDMI or source == VSource.MIPI) and \
-                sink == VSink.HDMI:
-            self._video = PLPLVideo(ol=ol, source=source)
-        elif (source == VSource.HDMI or source == VSource.MIPI) and \
-                sink == VSink.DP:
+        if source == VSource.MIPI and sink == VSink.DP:
             self._video = PLDPVideo(ol, source)
-        elif source == VSource.OpenCV and sink == VSink.HDMI:
-            self._video = OpenCVPLVideo(ol, file, mode)
         elif source == VSource.OpenCV and sink == VSink.DP:
             self._video = OpenCVDPVideo(ol=ol, filename=file, mode=mode)
         else:
@@ -601,7 +389,7 @@ class VideoStream:
     def mode(self):
         """Return mode
 
-        For PL video sources, this is the mode of the output sink
+        For MIPI video sources, this is the mode of the output sink
         """
         if hasattr(self._video, "mode"):
             return self._video.mode
