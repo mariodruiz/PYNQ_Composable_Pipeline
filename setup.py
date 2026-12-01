@@ -105,7 +105,7 @@ setup(
     },
     python_requires=">=3.10.0",
     install_requires=[
-        "pynq>=3.0.1",
+        "pynq>=4.0.0",
         "graphviz>=0.20",
         "pytest-dependency>=0.5.1",
         "pytest-timeout>=2.1.0",
