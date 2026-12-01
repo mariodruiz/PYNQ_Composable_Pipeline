@@ -3,11 +3,10 @@
 # SPDX-License-Identifier: BSD-3-Clause
 
 import json
-import hashlib
 import os
 import pickle as pkl
 from .mock_device import MockDevice, MockOverlay, MockIPDevice, MockRegisterIP
-from pynq_composable import Composable, switch, virtual
+from pynq_composable import Composable, parser, switch, virtual
 import pytest
 import pynq
 
@@ -16,8 +15,7 @@ with open('tests/files/composable_test_composable.json') as f:
     c_dict, dfx_dict = json.load(f)
 
 
-with open('tests/files/composable_test.hwh', 'rb') as file:
-    hwhdigest = hashlib.md5(file.read()).hexdigest()
+hwhdigest = parser._cache_digest('tests/files/composable_test.hwh')
 
 
 with open('tests/files/composable_test_composable.pkl', 'wb') as file:
@@ -58,7 +56,6 @@ class MockOverlayComposable(MockOverlay):
         self.f8 = virtual.DFXRegion(self, 'composable/pr/f8')
 
     def __getattr__(self, name):
-        # TODO check why composable is included two times
         if 'composable/axis_switch' in name:
             return self.sw
         elif 'f9' in name:
@@ -322,7 +319,7 @@ def test_composable_remove_badip(hierarchy):
     assert ipdevice.ip.memory == pipelines[0][1]
     with pytest.raises(ValueError) as excinfo:
         cpipe.remove([cpipe.fork])
-    assert "does not exit in current pipeline" in str(excinfo.value)
+    assert "does not exist in current pipeline" in str(excinfo.value)
 
 
 def test_composable_remove_exc(hierarchy):
@@ -518,10 +515,12 @@ def test_composable_exception_dfx_download(hierarchy):
     with open((file2 := 'tests/files/pr_f9.bit'), 'w') as f:
         f.write('empty')
 
-    with pytest.raises(SystemError) as excinfo:
-        cpipe.load([cpipe.pr.f9, cpipe.pr.f8])
-    os.remove(file1)
-    os.remove(file2)
+    try:
+        with pytest.raises(SystemError) as excinfo:
+            cpipe.load([cpipe.pr.f9, cpipe.pr.f8])
+    finally:
+        os.remove(file1)
+        os.remove(file2)
     assert "cannot be loaded into the same DFX" in str(excinfo.value)
 
 
@@ -543,8 +542,10 @@ def test_default_paths(ipdevice):
     }
     with open((file := 'tests/files/composable_test_paths.json'), 'w') as f:
         json.dump(paths, f)
-    cpipe = Composable(hier_desc)
-    os.remove(file)
+    try:
+        cpipe = Composable(hier_desc)
+    finally:
+        os.remove(file)
     assert cpipe.axis_switch.mi[12] == 12
     cpipe.compose([cpipe.data_in, cpipe.f0, cpipe.data_out])
     assert cpipe.axis_switch.mi[0] == 12
@@ -560,3 +561,148 @@ def test_default_paths(ipdevice):
     cpipe.tap(3)
     conf2 = pipelines[1][1].copy()
     assert ipdevice.ip.memory == conf2
+
+
+def _write_paths(paths):
+    filename = 'tests/files/composable_test_paths.json'
+    with open(filename, 'w') as f:
+        json.dump(paths, f)
+    return filename
+
+
+class _Pin:
+    """Records the values written to a GPIO pin"""
+
+    def __init__(self):
+        self.values = []
+
+    def write(self, value):
+        self.values.append(value)
+
+
+def test_composable_dfx_download_unloaded_no_gpio(hierarchy):
+    """Download an unloaded IP when there is no pipeline control GPIO"""
+    cpipe, _ = hierarchy
+    downloads = []
+    cpipe._ol.pr_download = lambda pr, bit: downloads.append((pr, bit))
+    cpipe._dfx_dict['pr']['rm']['pr_f8.bit'] = {'pr/f8': {}}
+    cpipe.load(['pr/f8'])
+    assert downloads == [('composable/pr', 'tests/files/pr_f8.bit')]
+    assert cpipe._c_dict['pr/f8']['loaded']
+    assert not cpipe._c_dict['pr/f9']['loaded']
+
+
+def test_composable_dfx_recouple_on_failure(hierarchy):
+    """The DFX region is recoupled even if the download fails"""
+    cpipe, _ = hierarchy
+    pin = _Pin()
+    cpipe._dfx_control = {2: pin}
+    cpipe._enable_dfx_decouple = True
+    cpipe._dfx_dict['pr']['decouple'] = 2
+
+    def timeout(*args):
+        raise TimeoutError()
+
+    cpipe._ol.pr_download = timeout
+    with pytest.raises(TimeoutError):
+        cpipe.load(['pr/f8'])
+    assert pin.values == [1, 0]
+
+
+def test_composable_dfx_download_static_ip(hierarchy):
+    cpipe, _ = hierarchy
+    with pytest.raises(ValueError) as excinfo:
+        cpipe.load(['f1'])
+    assert "is not in a DFX region" in str(excinfo.value)
+
+
+def test_composable_remove_invalid_keeps_state(hierarchy):
+    """A remove that results in an invalid pipeline changes nothing"""
+    cpipe, ipdevice = hierarchy
+    pipe = eval(pipelines[1][0])
+    cpipe.compose(pipe)
+    with pytest.raises(SystemError):
+        cpipe.remove([pipe[-1]])
+    assert len(pipe) == 5
+    assert cpipe.current_pipeline == pipe
+    assert ipdevice.ip.memory == pipelines[1][1]
+
+
+def test_composable_replace_invalid_keeps_state(hierarchy):
+    """A replace that results in an invalid pipeline changes nothing"""
+    cpipe, ipdevice = hierarchy
+    pipe = eval(pipelines[1][0])
+    before = list(pipe)
+    cpipe.compose(pipe)
+    with pytest.raises(SystemError):
+        cpipe.replace((pipe[1], cpipe.fork))
+    assert pipe == before
+    assert cpipe.current_pipeline == before
+    assert ipdevice.ip.memory == pipelines[1][1]
+
+
+def test_composable_current_pipeline_is_a_copy(hierarchy):
+    cpipe, _ = hierarchy
+    pipe = eval(pipelines[1][0])
+    cpipe.compose(pipe)
+    pipe.append(cpipe.f4)
+    assert len(cpipe.current_pipeline) == 5
+
+
+def test_composable_remove_fresh_reference(hierarchy):
+    """Streaming IP proxies are new objects on each attribute access"""
+    cpipe, ipdevice = hierarchy
+    assert cpipe.f5 is not cpipe.f5
+    assert cpipe.f5 == cpipe.f5
+    cpipe.compose(eval(pipelines[0][0]))
+    cpipe.remove([cpipe.f5])
+    assert ipdevice.ip.memory == pipelines[2][1]
+
+
+def test_composable_insert_nopipeline(hierarchy):
+    cpipe, _ = hierarchy
+    with pytest.raises(SystemError) as excinfo:
+        cpipe.insert(([cpipe.f1], 0))
+    assert "A pipeline has not been composed yet" == str(excinfo.value)
+
+
+def test_composable_insert_negative_index(hierarchy):
+    cpipe, _ = hierarchy
+    cpipe.compose(eval(pipelines[2][0]))
+    with pytest.raises(ValueError) as excinfo:
+        cpipe.insert(([cpipe.f5], -1))
+    assert "index cannot be negative" == str(excinfo.value)
+
+
+def test_composable_replace_nopipeline(hierarchy):
+    cpipe, _ = hierarchy
+    with pytest.raises(SystemError) as excinfo:
+        cpipe.replace((cpipe.f1, cpipe.f2))
+    assert "A pipeline has not been composed yet" == str(excinfo.value)
+
+
+def test_default_paths_port_zero_restored(ipdevice):
+    """Default path through switch port 0 is restored after compose"""
+    hier_desc['overlay'] = MockOverlayComposable(desc)
+    port = {"port": 0, "Description": "Port zero path"}
+    file = _write_paths({"composable": {"zero": {"si": port, "mi": port}}})
+    try:
+        cpipe = Composable(hier_desc)
+    finally:
+        os.remove(file)
+    assert cpipe.axis_switch.mi[0] == 0
+    cpipe.compose([cpipe.source_data, cpipe.f1, cpipe.sink_data])
+    assert cpipe.axis_switch.mi[0] == 0
+
+
+def test_default_paths_missing_hierarchy(ipdevice):
+    """A paths file without this hierarchy warns instead of failing"""
+    hier_desc['overlay'] = MockOverlayComposable(desc)
+    port = {"port": 12, "Description": "Data path"}
+    file = _write_paths({"other": {"data": {"si": port, "mi": port}}})
+    try:
+        with pytest.warns(UserWarning, match="has no default paths"):
+            cpipe = Composable(hier_desc)
+    finally:
+        os.remove(file)
+    assert 'data_in' not in cpipe._c_dict

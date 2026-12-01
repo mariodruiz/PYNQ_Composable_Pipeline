@@ -326,11 +326,19 @@ class OpenCVPLVideo:
                 ol.hdmi_tx_control.write(0, 1)
 
     def _configure(self):
-        """Add cv2.CAP_V4L2 to make sure V4L2 libraries are used"""
-        if isinstance(self._file, int):
-            self._file += cv2.CAP_V4L2
-        self._videoIn = cv2.VideoCapture(self._file)
-        if not self._videoIn:
+        """Open the video source, add cv2.CAP_V4L2 for webcams
+
+        Adding cv2.CAP_V4L2 to the camera index makes sure V4L2 libraries are
+        used. This method is called again to rewind or reopen the source, so
+        it must not modify self._file and must release the previous capture.
+        """
+        if self._videoIn is not None:
+            self._videoIn.release()
+        source = self._file
+        if isinstance(source, int):
+            source += cv2.CAP_V4L2
+        self._videoIn = cv2.VideoCapture(source)
+        if not self._videoIn.isOpened():
             raise RuntimeError("OpenCV can't open {}".format(self._file))
         self._videoIn.set(cv2.CAP_PROP_FRAME_WIDTH, self.mode.width)
         self._videoIn.set(cv2.CAP_PROP_FRAME_HEIGHT, self.mode.height)
@@ -451,6 +459,7 @@ class OpenCVDPVideo(OpenCVPLVideo):
             raise RuntimeError("File {} does not exists".format(filename))
 
         self._file = filename
+        self._videoIn = None
         self.vdma = ol.video.axi_vdma
         self.mode = mode
         self._dp = _DisplayPort()
@@ -464,8 +473,8 @@ class OpenCVDPVideo(OpenCVPLVideo):
     def start(self):
         """Configure and start the video stream from/to PS"""
 
-        self._configure()
         if not self._started:
+            self._configure()
             self._dp.configure(self.mode, PIXEL_RGB)
             self.vdma.writechannel.start()
             self.vdma.readchannel.start()
@@ -564,6 +573,9 @@ class VideoStream:
             self._video = OpenCVPLVideo(ol, file, mode)
         elif source == VSource.OpenCV and sink == VSink.DP:
             self._video = OpenCVDPVideo(ol=ol, filename=file, mode=mode)
+        else:
+            raise ValueError("Video source {} and sink {} combination is not "
+                             "supported".format(source, sink))
 
         reso = {"width": mode.width, "height": mode.height, "fps": mode.fps}
         with open(self._fres, "w", encoding="utf-8") as f:
@@ -587,5 +599,10 @@ class VideoStream:
 
     @property
     def mode(self):
-        """Return mode"""
-        return self._video.mode
+        """Return mode
+
+        For PL video sources, this is the mode of the output sink
+        """
+        if hasattr(self._video, "mode"):
+            return self._video.mode
+        return self._video.modeout

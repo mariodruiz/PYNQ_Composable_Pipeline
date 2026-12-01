@@ -59,7 +59,7 @@ class StreamSwitch(DefaultIP):
         """Disable all connections in the AXI4-Stream Switch"""
 
         for i in range(len(self._mi)):
-            self._mi[i] = _mi_disable
+            self._mi[i] = int(_mi_disable)
         self._populate_routing()
 
     @property
@@ -93,7 +93,8 @@ class StreamSwitch(DefaultIP):
 
     @mi.setter
     def mi(self, conf_array: np.dtype(np.int64)):
-        if conf_array.dtype is not np.dtype(np.int64):
+        if not isinstance(conf_array, np.ndarray) or \
+                conf_array.dtype != np.int64:
             raise TypeError("Numpy array must be np.int64 dtype")
         elif (length := len(conf_array)) > self.max_slots:
             raise ValueError("Provided numpy array is bigger than "
@@ -102,17 +103,11 @@ class StreamSwitch(DefaultIP):
             raise ValueError("Input numpy array must be at least "
                              "one element long")
 
-        for slot in range(len(conf_array)):
-            if conf_array[slot] < 0:
-                conf_array[slot] = _mi_disable
+        # Build a new array: do not modify the caller's configuration
+        mi = np.full(self.max_slots, int(_mi_disable), dtype=np.int64)
+        mi[:length] = np.where(conf_array < 0, int(_mi_disable), conf_array)
 
-        if length != self.max_slots:
-            new_slots = self.max_slots - length
-            conf_array = np.append(conf_array,
-                                   np.ones(new_slots, dtype=np.int32) *
-                                   _mi_disable)
-
-        self._mi = conf_array
+        self._mi = mi
         self._populate_routing()
 
     def _populate_routing(self):

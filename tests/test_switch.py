@@ -115,3 +115,19 @@ def test_data_return(ipdevice):
     tvector = np.arange(desc["parameters"]["NUM_MI"], dtype=np.int64)
     sw.mi = tvector
     assert np.array_equal(sw.mi, tvector)
+
+
+def test_caller_array_untouched(ipdevice):
+    sw = switch.StreamSwitch(desc)
+    conf = np.array([-1, 2, 1], dtype=np.int64)
+    sw.mi = conf
+    assert conf.tolist() == [-1, 2, 1]
+    assert sw._mi.dtype == np.int64
+    assert sw.mi.tolist() == [1 << 31, 2, 1] + [1 << 31] * 5
+
+
+def test_not_an_array(ipdevice):
+    sw = switch.StreamSwitch(desc)
+    with pytest.raises(TypeError) as excinfo:
+        sw.mi = [0, 1, 2]
+    assert str(excinfo.value) == "Numpy array must be np.int64 dtype"

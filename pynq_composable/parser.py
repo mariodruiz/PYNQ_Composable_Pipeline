@@ -11,6 +11,7 @@ import json
 import hashlib
 import pickle as pkl
 import argparse
+import warnings
 
 __author__ = "Mario Ruiz"
 __copyright__ = "Copyright 2021, Xilinx"
@@ -24,6 +25,47 @@ _mem_items = ['axis_register_slice', 'axis_data_fifo', 'fifo_generator',
 
 _dfx_item = ['dfx_decoupler']
 _axis_vlnv = 'xilinx.com:interface:axis:1.0'
+_cache_version = 2
+
+
+def _cache_digest(hwh_file: str) -> str:
+    """Digest of everything the hardware discovery depends on
+
+    The cache must be invalidated when the parser output format changes, the
+    main HWH changes, or partial bitstreams/HWH files next to it are added,
+    removed or rebuilt.
+    """
+
+    digest = hashlib.md5("composable cache v{}".format(_cache_version)
+                         .encode())
+    with open(hwh_file, 'rb') as file:
+        digest.update(file.read())
+
+    dir_name = os.path.dirname(hwh_file)
+    path = '' if dir_name == '' else dir_name + '/'
+    main = os.path.basename(hwh_file)
+    for f in sorted(glob.glob(path + '*.hwh') + glob.glob(path + '*.bit')):
+        name = os.path.basename(f)
+        if name == main:
+            continue
+        digest.update(name.encode())
+        if name.endswith('.hwh'):
+            with open(f, 'rb') as file:
+                digest.update(file.read())
+
+    return digest.hexdigest()
+
+
+def _region_in_filename(region: str, filename: str) -> bool:
+    """Check if a partial bitstream filename belongs to a DFX region
+
+    The region must appear as a whole token delimited by underscores or the
+    file extension, e.g. 'pr_1' matches 'base_composable_pr_1_add.bit' but
+    neither 'base_composable_pr_10_add.bit' nor 'base_composable_xpr_1.bit'
+    """
+
+    token = re.escape(region.replace('/', '_'))
+    return re.search(r'(^|_)' + token + r'(_|\.)', filename) is not None
 
 
 def _normalize_type(i_type: str) -> str:
@@ -86,7 +128,7 @@ def _get_dfx_decouple_gpio_pin(signame: str,
         if 'xilinx.com:ip:xlslice' in (vlnv := m.get('VLNV')):
             din_from = int(m.find("./PARAMETERS/*[@NAME='DIN_FROM']")
                            .get('VALUE'))
-            din_to = int(m.find("./PARAMETERS/*[@NAME='DIN_FROM']")
+            din_to = int(m.find("./PARAMETERS/*[@NAME='DIN_TO']")
                          .get('VALUE'))
             if din_from != din_to:
                 raise ValueError("{} cannot be more than 1-bit wide"
@@ -258,8 +300,7 @@ class HWHComposable:
         self._hier = switch_name.rsplit('/', 1)[0]
         self._dir_name = os.path.dirname(hwh_file)
 
-        with open(self._hwh_name, 'rb') as file:
-            hwhdigest = hashlib.md5(file.read()).hexdigest()
+        hwhdigest = _cache_digest(self._hwh_name)
         cached_digest = None
 
         basename = os.path.splitext(self._hwh_name)[0] + '_' + \
@@ -274,11 +315,31 @@ class HWHComposable:
             self._dfx_regions_discovery()
             self._partial_bitstreams_discovery()
             self._insert_dfx_ip()
-            with open(pklfile, "wb") as file:
-                pkl.dump([hwhdigest, self.c_dict, self.dfx_dict], file)
+            self._write_cache(pklfile, hwhdigest)
             if debug:
                 with open(jsonfile, "w") as file:
                     json.dump([self.c_dict, self.dfx_dict], file, indent=4)
+
+    def _write_cache(self, pklfile: str, hwhdigest: str) -> None:
+        """Save the dictionaries to the cache file
+
+        A cache that cannot be written, e.g. a read-only overlay directory,
+        is not an error: the hardware discovery runs again on the next load.
+        """
+
+        try:
+            with open(pklfile, "wb") as file:
+                pkl.dump([hwhdigest, self.c_dict, self.dfx_dict], file)
+        except OSError as err:
+            warnings.warn("Cache file \'{}\' could not be written ({}). The "
+                          "hardware discovery will run again on the next "
+                          "load".format(pklfile, err), UserWarning)
+            # Do not leave a truncated cache behind
+            try:
+                if os.path.isfile(pklfile):
+                    os.remove(pklfile)
+            except OSError:
+                pass
 
     def _hardware_discovery(self) -> None:
         """Discover how functions are connected to the switch"""
@@ -290,7 +351,7 @@ class HWHComposable:
         search_term = "MODULES/*/[@FULLNAME=\'" + self._switch_name + "\']"
         node = tree.find(search_term)
 
-        if not node:
+        if node is None:
             raise AttributeError("AXI4-Switch {} does not exist in the hwh "
                                  "file".format(self._switch_name.lstrip('/')))
 
@@ -366,7 +427,7 @@ class HWHComposable:
                     key = switch_conn[d].get('fullname')
                 dictionary = default_dfx_dict
             key = key.replace(self._hier, '', 1).lstrip('/')
-            if key not in static_dict.keys():
+            if key not in dictionary.keys():
                 dictionary[key] = dict()
 
             if k in dictionary[key].keys():
@@ -432,7 +493,7 @@ class HWHComposable:
             bitkey = key.replace('/', '_')
             for f in working_list:
                 file = os.path.split(f)[1]
-                if bitkey in file:
+                if _region_in_filename(bitkey, file):
                     if 'rm' not in self.dfx_dict[key].keys():
                         self.dfx_dict[key]['rm'] = dict()
                     self.dfx_dict[key]['rm'][file] = dict()
@@ -465,17 +526,10 @@ class HWHComposable:
             updated_dict[k] = dict()
             for i in dfx_dict[k]['interface']:
                 key = i.lstrip('/')
-                if 'mi' in self._default_dfx_dict[key].keys():
-                    if 'mi' not in updated_dict[k].keys():
-                        port = list()
-
-                    port.append(self._default_dfx_dict[key]['mi'][0])
-                    updated_dict[k]['mi'] = port
-                else:
-                    if 'si' not in updated_dict[k].keys():
-                        port = list()
-                    port.append(self._default_dfx_dict[key]['si'][0])
-                    updated_dict[k]['si'] = port
+                direction = 'mi' if 'mi' in self._default_dfx_dict[key] \
+                    else 'si'
+                updated_dict[k].setdefault(direction, list()).append(
+                    self._default_dfx_dict[key][direction][0])
 
             updated_dict[k]['modtype'] = dfx_dict[k]['modtype']
             updated_dict[k]['bitstream'] = dfx_dict[k]['bitstream']

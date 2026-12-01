@@ -18,6 +18,7 @@ def create_overlay():
     for i in range(5):
         try:
             ol = Overlay(_overlay_file)
+            break
         except OSError as e:
             if "Bitstream file" in str(e):
                 pytest.exit(str(e))

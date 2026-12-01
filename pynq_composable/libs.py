@@ -16,6 +16,11 @@ __author__ = "Mario Ruiz"
 __copyright__ = "Copyright 2022, Xilinx"
 __email__ = "pynq_support@xilinx.com"
 
+__all__ = ['VitisVisionIP', 'XvF2d', 'Filter2d', 'DuplicateIP', 'GaussianBlur',
+           'ColorThreshold', 'InRange', 'Morphological', 'Fast',
+           'CornerHarris', 'XvLut', 'PixelLut', 'MultiplyIP',
+           'AxiVDMAAsyncio']
+
 
 def _float2int(value: float) -> int:
     """Pack a single precision floating point into a 32-bit integer"""
@@ -136,7 +141,7 @@ class Filter2d(VitisVisionIP):
     def __init__(self, description):
         super().__init__(description=description)
         self._kernel = np.zeros((self._size, self._size), dtype=np.int16)
-        self._kernel[(self._size // 2) + 1][(self._size // 2) + 1] = 1
+        self._kernel[self._size // 2][self._size // 2] = 1
         self._quantize_error = 0
         self._shift = 0
 
@@ -200,7 +205,7 @@ class Filter2d(VitisVisionIP):
 
     @kernel_type.setter
     def kernel_type(self, kernel_type: XvF2d):
-        if kernel_type not in XvF2d:
+        if not isinstance(kernel_type, XvF2d):
             raise ValueError("Kernel type unknown")
 
         self._shift = 0
@@ -249,15 +254,19 @@ class Filter2d(VitisVisionIP):
         self._populateKernel()
 
     def _populateKernel(self):
+        """Write the kernel, two signed 16-bit coefficients per register"""
         kernel = \
             self._kernel.reshape(self._kernel.shape[0] * self._kernel.shape[1])
         aux = 0
         populate = False
         for i in range(len(kernel)):
+            # Two's complement 16-bit value, so negative coefficients do not
+            # borrow from the coefficient packed in the upper half
+            coefficient = int(kernel[i]) & 0xFFFF
             if i % 2 == 0:
-                aux = kernel[i]
+                aux = coefficient
             else:
-                aux = ((np.uint32(kernel[i]) << 16) & 0xFFFF0000) + aux
+                aux |= coefficient << 16
                 populate = True
 
             if populate or (i == len(kernel) - 1):
@@ -438,7 +447,7 @@ class Morphological(VitisVisionIP):
         aux = 0
         for i in range(len(kernel)):
             shift = (i % 4) * 8
-            aux = (kernel[i] << shift) + aux
+            aux = ((int(kernel[i]) & 0xFF) << shift) + aux
 
             if ((i + 1) % 4) == 0 or (i == len(kernel) - 1):
                 self.write(0x40 + ((i // 4) * 4), int(aux))
@@ -636,7 +645,7 @@ class PixelLut(VitisVisionIP):
 
     @kernel_type.setter
     def kernel_type(self, kernel_type: XvLut):
-        if kernel_type not in XvLut:
+        if not isinstance(kernel_type, XvLut):
             raise ValueError("Kernel type unknown")
 
         if kernel_type == XvLut.negative:
@@ -662,7 +671,7 @@ class PixelLut(VitisVisionIP):
         aux = 0
         for i in range(len(kernel)):
             shift = (i % 4) * 8
-            aux = (kernel[i] << shift) + aux
+            aux = ((int(kernel[i]) & 0xFF) << shift) + aux
 
             if ((i + 1) % 4) == 0 or (i == len(kernel) - 1):
                 self.write(0x400 + ((i // 4) * 4), int(aux))

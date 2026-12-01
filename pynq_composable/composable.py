@@ -49,6 +49,12 @@ def _count_slots(pl: list) -> int:
     return total
 
 
+def _copy_pipeline(pl: list) -> list:
+    """Copy the list structure of a pipeline, keeping the same IP objects"""
+
+    return [_copy_pipeline(e) if isinstance(e, list) else e for e in pl]
+
+
 def _find_index_in_list(pipeline: list, element: Type[DefaultIP]) \
         -> Union[int, tuple]:
     """Return the index of the element in the pipeline"""
@@ -384,13 +390,19 @@ class Composable(DefaultHierarchy):
         filename = os.path.splitext(self._hwh_name)[0] + '_paths.json'
         if not os.path.isfile(filename):
             warnings.warn("JSON file \'{}\' specifying default paths is not"
-                          " found. No datapath is not configured."
+                          " found. No datapath is configured."
                           .format(filename), UserWarning)
             return
 
         with open(filename, "r") as file:
             jsondict = json.load(file)
-        sw_default = jsondict[self._hier.replace('/', '')]
+        hier_key = self._hier.replace('/', '')
+        if hier_key not in jsondict:
+            warnings.warn("JSON file \'{}\' has no default paths for hierarchy"
+                          " \'{}\'. No datapath is configured."
+                          .format(filename, hier_key), UserWarning)
+            return
+        sw_default = jsondict[hier_key]
 
         for k, v in sw_default.items():
             self._sw_default[v['mi']['port']] = v['si']['port']
@@ -463,7 +475,7 @@ class Composable(DefaultHierarchy):
         """Unset loaded attribute for all the IP of provided region"""
 
         for k in self._c_dict.keys():
-            if partial_region in k:
+            if k.startswith(partial_region + '/'):
                 self._c_dict[k]['loaded'] = False
 
     def _set_loaded(self, dfx_dict: dict) -> None:
@@ -604,7 +616,7 @@ class Composable(DefaultHierarchy):
                     ip.start()
 
         self._configure_switch(switch_conf)
-        self._current_pipeline = cle_list
+        self._current_pipeline = _copy_pipeline(cle_list)
         self._current_flat_pipeline = flat_list
         self.graph = graph
 
@@ -630,28 +642,27 @@ class Composable(DefaultHierarchy):
             else:
                 fullpath = self._relative_path(ip._fullpath)
 
+            pr = self._dfx_region(fullpath)
             bitname = os.path.basename(self._c_dict[fullpath]['bitstream'])
-            for pr in self._dfx_dict:
-                if pr in bitname:
-                    if pr not in bit_dict.keys():
-                        bit_dict[pr] = dict()
-                        bit_dict[pr]['bitstream'] = bitname
-                        bit_dict[pr]['loaded'] = \
-                            self._c_dict[fullpath]['loaded']
-                    elif bit_dict[pr]['bitstream'] != bitname:
-                        raise SystemError("\'{}\' and \'{}\' bitstreams cannot"
-                                          " be loaded into the same DFX "
-                                          " region \'{}\' at the same time"
-                                          .format(bit_dict[pr]['bitstream'],
-                                                  bitname, pr))
+            if pr not in bit_dict.keys():
+                bit_dict[pr] = dict()
+                bit_dict[pr]['bitstream'] = bitname
+                bit_dict[pr]['loaded'] = self._c_dict[fullpath]['loaded']
+            elif bit_dict[pr]['bitstream'] != bitname:
+                raise SystemError("\'{}\' and \'{}\' bitstreams cannot be "
+                                  "loaded into the same DFX region \'{}\' at "
+                                  "the same time"
+                                  .format(bit_dict[pr]['bitstream'], bitname,
+                                          pr))
 
         path = os.path.dirname(self._bitfile) + '/'
         for pr in bit_dict:
-            if not bit_dict[pr]['loaded']:
-                decoupler = self._dfx_control[self._dfx_dict[pr]['decouple']]
-                if self._dfx_control and decoupler and \
-                        self._enable_dfx_decouple:
-                    decoupler.write(1)
+            if bit_dict[pr]['loaded']:
+                continue
+            decoupler = self._decoupler(pr)
+            if decoupler is not None:
+                decoupler.write(1)
+            try:
                 for i in range(5):
                     try:
                         self._pr_download(pr, path + bit_dict[pr]['bitstream'])
@@ -662,10 +673,28 @@ class Composable(DefaultHierarchy):
                         raise TimeoutError("{} partial bitstream could not be "
                                            "downloaded"
                                            .format(bit_dict[pr]['bitstream']))
-
-                if self._dfx_control and decoupler and \
-                        self._enable_dfx_decouple:
+            finally:
+                if decoupler is not None:
                     decoupler.write(0)
+
+    def _dfx_region(self, fullpath: str) -> str:
+        """Return the DFX region that contains the IP"""
+
+        if fullpath not in self._c_dict:
+            raise ValueError("IP \'{}\' does not exist".format(fullpath))
+        for region in self._dfx_dict:
+            if fullpath.startswith(region + '/'):
+                return region
+        raise ValueError("IP \'{}\' is not in a DFX region".format(fullpath))
+
+    def _decoupler(self, partial_region: str):
+        """Return the GPIO pin that decouples the region, if usable"""
+
+        pin = self._dfx_dict[partial_region].get('decouple')
+        if self._dfx_control is None or pin is None or \
+                not self._enable_dfx_decouple:
+            return None
+        return self._dfx_control[pin]
 
     def remove(self, iplist: list = None) -> None:
         """Remove IP object from the current pipeline
@@ -683,15 +712,15 @@ class Composable(DefaultHierarchy):
         if self._current_pipeline is None:
             raise SystemError("A pipeline has not been composed yet")
 
-        pipeline = self._current_pipeline
+        pipeline = _copy_pipeline(self._current_pipeline)
 
         if iplist is None:
             raise ValueError("remove requires a list of IP object")
 
         for ip in iplist:
             if ip not in pipeline:
-                raise ValueError("IP object {} does not exit in current "
-                                 "pipeline {}".format(ip, iplist))
+                raise ValueError("IP object {} does not exist in current "
+                                 "pipeline {}".format(ip, pipeline))
 
             pipeline.remove(ip)
 
@@ -712,12 +741,16 @@ class Composable(DefaultHierarchy):
                 ([cpipe.filter2d, cpipe.duplicate], 2)
         """
 
-        if not isinstance(iptuple, tuple):
+        if self._current_pipeline is None:
+            raise SystemError("A pipeline has not been composed yet")
+        elif not isinstance(iptuple, tuple):
             raise ValueError("insert expects a tuple as an argument")
         elif len(iptuple) != 2:
             raise ValueError("insert expects a tuple with two elements")
         elif not isinstance(iptuple[1], int):
             raise ValueError("insert expects an integer as index")
+        elif iptuple[1] < 0:
+            raise ValueError("index cannot be negative")
         elif iptuple[1] > len(self._current_pipeline):
             raise ValueError("index cannot be bigger than current pipeline"
                              "length")
@@ -750,8 +783,10 @@ class Composable(DefaultHierarchy):
             raise ValueError("replace expects a tuple as an argument")
         elif len(replaceip) != 2:
             raise ValueError("replace expects a tuple with two IP objects")
+        elif self._current_pipeline is None:
+            raise SystemError("A pipeline has not been composed yet")
 
-        pipeline = self._current_pipeline
+        pipeline = _copy_pipeline(self._current_pipeline)
         idx = _find_index_in_list(pipeline, replaceip[0])
 
         if isinstance(idx, int):
@@ -819,8 +854,9 @@ class Composable(DefaultHierarchy):
         if sink:
             new_list.append(self._current_pipeline[-1])
 
-        self._untapped_pipeline = self._current_pipeline.copy()
+        untapped = _copy_pipeline(self._current_pipeline)
         self.compose(new_list)
+        self._untapped_pipeline = untapped
 
     def untap(self) -> None:
         """Restores current pipeline after tap happened"""
@@ -867,7 +903,7 @@ class Composable(DefaultHierarchy):
         switch_conf = np.copy(new_sw_config)
 
         for idx, val in enumerate(switch_conf):
-            if val < 0 and self._sw_default[idx] > 0 and \
+            if val < 0 and self._sw_default[idx] >= 0 and \
                     self._sw_default[idx] not in switch_conf:
                 switch_conf[idx] = self._sw_default[idx]
 

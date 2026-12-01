@@ -1,6 +1,6 @@
 {
    "ip":{
-      "composable/axis_switch":{
+      "axis_switch":{
          "type":"xilinx.com:ip:axis_switch:1.1",
          "parameters":{
             "NUM_MI":"12"
@@ -9,49 +9,49 @@
          "addr_range":1024,
          "fullpath":"composable/axis_switch"
       },
-      "composable/f0":{
+      "f0":{
          "type":"xilinx.com:hls:f0:1.0",
          "phys_addr":1024,
          "addr_range":1024,
          "fullpath":"composable/f0"
       },
-      "composable/f1":{
+      "f1":{
          "type":"xilinx.com:hls:f1:1.0",
          "phys_addr":2048,
          "addr_range":1024,
          "fullpath":"composable/f1"
       },
-      "composable/f3":{
+      "f3":{
          "type":"xilinx.com:hls:f3:1.0",
          "phys_addr":3072,
          "addr_range":1024,
          "fullpath":"composable/f3"
       },
-      "composable/f4":{
+      "f4":{
          "type":"xilinx.com:hls:f4:1.0",
          "phys_addr":4096,
          "addr_range":1024,
          "fullpath":"composable/f4"
       },
-      "composable/f5":{
+      "f5":{
          "type":"xilinx.com:hls:f5:1.0",
          "phys_addr":5120,
          "addr_range":1024,
          "fullpath":"composable/f5"
       },
-      "composable/f6":{
+      "f6":{
          "type":"xilinx.com:hls:f6:1.0",
          "phys_addr":6144,
          "addr_range":1024,
          "fullpath":"composable/f6"
       },
-      "composable/f7":{
+      "f7":{
         "type":"xilinx.com:hls:f7:1.0",
         "phys_addr":6144,
         "addr_range":1024,
         "fullpath":"composable/f7"
      },
-      "composable/fork":{
+      "fork":{
         "type":"xilinx.com:hls:fork:1.0",
         "phys_addr":7168,
         "addr_range":1024,
@@ -81,7 +81,7 @@
       "addr_range":1024,
       "fullpath":"composable/dual"
      },
-      "composable/pr/f9":{
+      "pr/f9":{
         "type":"xilinx.com:hls:f9:1.0",
         "phys_addr":12288,
         "addr_range":1024,

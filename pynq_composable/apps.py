@@ -11,13 +11,23 @@ from ipywidgets import VBox, HBox, IntRangeSlider, FloatSlider, interact, \
 from IPython.display import display
 import numpy as np
 from threading import Timer
-import glob
-import os
-import warnings
 
 __author__ = "Mario Ruiz"
 __copyright__ = "Copyright 2022, Xilinx"
 __email__ = "pynq_support@xilinx.com"
+
+
+# Video interfaces that each board does not have
+_unsupported_sources = {
+    'Pynq-Z1': [VSource.MIPI],
+    'Pynq-Z2': [VSource.MIPI],
+    'KV260': [VSource.HDMI],
+}
+_unsupported_sinks = {
+    'Pynq-Z1': [VSink.DP],
+    'Pynq-Z2': [VSink.DP],
+    'KV260': [VSink.HDMI],
+}
 
 
 class PipelineApp:
@@ -51,28 +61,20 @@ class PipelineApp:
             If this argument is \'int\' the source is a webcam
             If this argument is \'str\' the source is a file
         """
-        dtbo = glob.glob(os.path.dirname(bitfile_name) + '/*.dtbo')
-        if len(dtbo) > 1:
-            warnings.warn("There are more than one dtbo, dtbo {} is being "
-                          "used".format(dtbo[0]))
-        elif not dtbo:
-            dtbo = [None]
+        if not isinstance(source, VSource):
+            raise ValueError("source {} is not supported".format(source))
+        if not isinstance(sink, VSink):
+            raise ValueError("sink {} is not supported".format(sink))
 
-        self._ol = Overlay(bitfile_name, dtbo=dtbo[0])
+        self._ol = Overlay(bitfile_name)
         self._cpipe = self._ol.composable
         device = self._ol.device.name
 
-        if source not in VSource:
-            raise ValueError("source {} is not supported".format(source))
-        elif (device == 'Pynq-Z2' and source == VSource.MIPI) or\
-                (device == 'KV260' and source == VSource.HDMI):
-            raise ValueError("Device {} does not support {} as input source "
+        if source in _unsupported_sources.get(device, []):
+            raise ValueError("Device {} does not support {} as input source"
                              .format(device, source.name))
-
-        if sink not in VSink:
-            raise ValueError("sink {} is not supported".format(sink))
-        elif device == 'Pynq-Z2' and sink == VSink.DP:
-            raise ValueError("Device {} does not support {} as output sink "
+        if sink in _unsupported_sinks.get(device, []):
+            raise ValueError("Device {} does not support {} as output sink"
                              .format(device, sink.name))
 
         self._video = VideoStream(self._ol, source, sink, file, videomode)
@@ -246,10 +248,6 @@ class CornerDetect(PipelineApp):
             self._k_harris.disabled = False
             self._harr.k = k_harris
 
-    _thr = IntSlider(min=0, max=255, step=1, value=20)
-    _k_harris = FloatSlider(min=0, max=0.2, step=0.002, value=0.04,
-                            description='\u03BA')
-
     def play(self):
         """ Exposes runtime configurations to the user
 
@@ -257,6 +255,9 @@ class CornerDetect(PipelineApp):
         It also displays two sliders to change the threshold and K value
         for the algorithms.
         """
+        self._thr = IntSlider(min=0, max=255, step=1, value=20)
+        self._k_harris = FloatSlider(min=0, max=0.2, step=0.002, value=0.04,
+                                     description='\u03BA')
         interact(self._play, algorithm=['Fast', 'Harris'],
                  threshold=self._thr, k_harris=self._k_harris)
 
@@ -340,31 +341,35 @@ class ColorDetect(PipelineApp):
             self._c_space = s
             self._noise_r.value = 'Yes'
 
-    _noise_r = Dropdown(options=['Yes', 'No'],
-                        value='Yes', description='Noise Reduction')
+    def _create_widgets(self):
+        """Create the widgets for this instance"""
 
-    _h0 = IntRangeSlider(value=[22, 38], min=0, max=255,
-                         description='h\u2080')
-    _h1 = IntRangeSlider(value=[38, 75], min=0, max=255,
-                         description='h\u2081')
-    _h2 = IntRangeSlider(value=[160, 179], min=0, max=255,
-                         description='h\u2082')
+        self._noise_r = Dropdown(options=['Yes', 'No'], value='Yes',
+                                 description='Noise Reduction')
 
-    _s0 = IntRangeSlider(value=[150, 255], min=0, max=255,
-                         description='s\u2080')
-    _s1 = IntRangeSlider(value=[150, 255], min=0, max=255,
-                         description='s\u2081')
-    _s2 = IntRangeSlider(value=[150, 255], min=0, max=255,
-                         description='s\u2082')
+        self._h0 = IntRangeSlider(value=[22, 38], min=0, max=255,
+                                  description='h\u2080')
+        self._h1 = IntRangeSlider(value=[38, 75], min=0, max=255,
+                                  description='h\u2081')
+        self._h2 = IntRangeSlider(value=[160, 179], min=0, max=255,
+                                  description='h\u2082')
 
-    _v0 = IntRangeSlider(value=[60, 255], min=0, max=255,
-                         description='v\u2080')
-    _v1 = IntRangeSlider(value=[60, 255], min=0, max=255,
-                         description='v\u2081')
-    _v2 = IntRangeSlider(value=[60, 255], min=0, max=255,
-                         description='v\u2082')
+        self._s0 = IntRangeSlider(value=[150, 255], min=0, max=255,
+                                  description='s\u2080')
+        self._s1 = IntRangeSlider(value=[150, 255], min=0, max=255,
+                                  description='s\u2081')
+        self._s2 = IntRangeSlider(value=[150, 255], min=0, max=255,
+                                  description='s\u2082')
 
-    _sliders = [_h0, _h1, _h2, _s0, _s1, _s2, _v0, _v1, _v2]
+        self._v0 = IntRangeSlider(value=[60, 255], min=0, max=255,
+                                  description='v\u2080')
+        self._v1 = IntRangeSlider(value=[60, 255], min=0, max=255,
+                                  description='v\u2081')
+        self._v2 = IntRangeSlider(value=[60, 255], min=0, max=255,
+                                  description='v\u2082')
+
+        self._sliders = [self._h0, self._h1, self._h2, self._s0, self._s1,
+                         self._s2, self._v0, self._v1, self._v2]
 
     def _control_sliders(self, disabled=True):
         for s in range(len(self._sliders)):
@@ -377,6 +382,7 @@ class ColorDetect(PipelineApp):
         on the three channels
         """
 
+        self._create_widgets()
         c_space = Dropdown(options=['HSV', 'RGB'], value='HSV',
                            description='Color Space')
 

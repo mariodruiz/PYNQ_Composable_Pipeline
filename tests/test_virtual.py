@@ -69,3 +69,19 @@ def test_virtual_unloaded_ip():
         vip.rgb2gray_accel
     assert str(excinfo.value) == "\'{}{}\' is not loaded, load IP before "\
                                  "using it".format("pr_0", name)
+
+
+def test_proxy_equality():
+    assert virtual.StreamingIP("a/b") == virtual.StreamingIP("a/b")
+    assert virtual.StreamingIP("a/b") != virtual.StreamingIP("a/c")
+    assert virtual.StreamingIP("a/b") != virtual.BufferIP("a/b")
+    assert len({virtual.BufferIP("x"), virtual.BufferIP("x")}) == 1
+
+
+def test_dfx_region_proxies_compare_equal():
+    cpipe = MockCPipe()
+    dfx = virtual.DFXRegion(cpipe, "pr_0")
+    assert dfx.lut_accel is not dfx.lut_accel
+    assert dfx.lut_accel == dfx.lut_accel
+    assert dfx.fifo == dfx.fifo
+    assert [dfx.fifo].index(dfx.fifo) == 0

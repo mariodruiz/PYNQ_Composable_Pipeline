@@ -2,14 +2,27 @@
 #
 # SPDX-License-Identifier: BSD-3-Clause
 
+from .parser import _mem_items  # noqa: F401 (re-exported)
+
 __author__ = "Mario Ruiz"
 __copyright__ = "Copyright 2022, Xilinx"
 __email__ = "pynq_support@xilinx.com"
 
 
-_mem_items = ['axis_register_slice', 'axis_data_fifo',
-              'fifo_generator', 'axis_dwidth_converter',
-              'axis_subset_converter']
+class _PathEquality:
+    """Compare proxy IP objects by type and path
+
+    Proxy objects are created on every attribute access, hence two
+    references to the same IP are different objects. Comparing by path
+    lets pipelines find them with ``in``, ``index`` and ``remove``.
+    """
+
+    def __eq__(self, other):
+        return type(self) is type(other) and \
+            self._fullpath == other._fullpath
+
+    def __hash__(self):
+        return hash((type(self).__name__, self._fullpath))
 
 
 class DFXRegion:
@@ -37,7 +50,7 @@ class DFXRegion:
                              "\'{}\'".format(name, self.key))
 
 
-class VirtualIP:
+class VirtualIP(_PathEquality):
     """Handles MMIO IP objects that are within a DFX region
 
     This can be considered a virtual IP object when it is not loaded
@@ -62,14 +75,14 @@ class VirtualIP:
                                  "using it".format(self._fullpath))
 
 
-class StreamingIP:
+class StreamingIP(_PathEquality):
     """Handles Streaming only IP"""
 
     def __init__(self, name: str):
         self._fullpath = name
 
 
-class BufferIP:
+class BufferIP(_PathEquality):
     """Handles IP objects that are of buffering type
 
     Expose fullpath attribute for buffering type IP such as:
