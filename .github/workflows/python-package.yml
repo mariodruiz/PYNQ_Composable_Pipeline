@@ -12,6 +12,7 @@ jobs:
 
     runs-on: ubuntu-latest
     strategy:
+      fail-fast: false
       matrix:
         python-version: ['3.10', '3.11', '3.12']
 
@@ -25,10 +26,12 @@ jobs:
       run: |
         sudo apt install -y graphviz
         python -m pip install --upgrade pip
-        pip install flake8 pyfakefs pytest coverage codecov ipywidgets graphviz numpy cffi opencv-python deepdiff
+        # pynqmetadata imports pycparser.plyparser, removed in pycparser 3.
+        # pynq pins numpy 1.x, newer opencv-python requires numpy 2.
+        pip install flake8 pyfakefs pytest coverage codecov ipywidgets graphviz numpy cffi "pycparser<3" "opencv-python<4.11" deepdiff
         pip install git+https://github.com/Xilinx/PYNQ-Metadata
         pip install git+https://github.com/Xilinx/PYNQ-Utils
-        pip install git+https://github.com/Xilinx/PYNQ@image_v3.1.2
+        pip install git+https://github.com/Xilinx/PYNQ@v4.0.0
     - name: Lint with flake8
       run: |
         # stop the build if there are Python syntax errors or undefined names
